@@ -18,6 +18,7 @@ const (
 	tiocgeta   = 0x40487413
 	tiocseta   = 0x80487414
 	tiocgwinsz = 0x40087468
+	tiocgpgrp  = 0x40047477 // _IOR('t', 119, int)
 	tiocswinsz = 0x80087467
 )
 

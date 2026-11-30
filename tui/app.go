@@ -471,7 +471,15 @@ func (a *App) Run() error {
 	// cursor hidden after exit (#29).
 	defer os.Stdout.WriteString("\x1b[?25h")
 
-	caps, leftover := term.Probe(os.Stdin, os.Stdout, 500*time.Millisecond, term.DetectEnv(os.Getenv))
+	// Read input through term.OpenInput, not os.Stdin directly: an
+	// inherited stdin normally has no read deadlines, which would make
+	// Probe a no-op and the Decoder unable to wait out a split escape
+	// sequence (see OpenInput). Closing it at return also unblocks the
+	// decoder goroutine's pending Read.
+	in, closeIn := term.OpenInput(os.Stdin)
+	defer closeIn()
+
+	caps, leftover := term.Probe(in, os.Stdout, 500*time.Millisecond, term.DetectEnv(os.Getenv))
 	renderer := render.NewRenderer(render.Options{
 		ColorLevel:         caps.ColorLevel,
 		SynchronizedOutput: caps.SynchronizedOutput,
@@ -483,7 +491,7 @@ func (a *App) Run() error {
 
 	dec := input.NewDecoder(&prefixedReader{
 		prefix:        leftover,
-		f:             os.Stdin,
+		f:             in,
 		graceDeadline: time.Now().Add(2 * time.Second),
 	})
 	events := make(chan input.Event)

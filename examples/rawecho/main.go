@@ -46,7 +46,11 @@ func run() error {
 	// Probing must happen after MakeRaw: in canonical (cooked) mode the
 	// terminal's reply wouldn't be delivered to us until a newline, since
 	// it goes through the same line discipline as typed input.
-	caps, leftover := term.Probe(os.Stdin, os.Stdout, 500*time.Millisecond, term.DetectEnv(os.Getenv))
+	// Read input via term.OpenInput: os.Stdin normally has no read
+	// deadlines, which Probe (and the Decoder) need.
+	in, closeIn := term.OpenInput(os.Stdin)
+	defer closeIn()
+	caps, leftover := term.Probe(in, os.Stdout, 500*time.Millisecond, term.DetectEnv(os.Getenv))
 
 	fmt.Fprintf(os.Stdout, "capabilities: %+v\r\n", caps)
 	fmt.Fprint(os.Stdout, "press keys, click/scroll/drag the mouse, or paste; Ctrl+C to quit\r\n\r\n")
@@ -62,7 +66,7 @@ func run() error {
 	// decoder first, or they'd otherwise be silently lost.
 	dec := input.NewDecoder(&prefixedReader{
 		prefix:        leftover,
-		f:             os.Stdin,
+		f:             in,
 		graceDeadline: time.Now().Add(2 * time.Second),
 	})
 	events := make(chan input.Event)

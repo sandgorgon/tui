@@ -667,6 +667,25 @@ rather than being a late add-on.
     plus separate keystrokes — degraded, but never a crash. Any other
     `SetReadDeadline` failure (e.g. an already-closed reader) still
     propagates as a real error.
+    **Follow-up: that "rare" reader was in fact the usual one.** An
+    inherited stdin fd is normally in blocking mode, and Go's
+    `os.Stdin` is then never registered with the poller, so its
+    `SetReadDeadline` always returns `os.ErrNoDeadline` — not just
+    under nested harnesses. In practice `term.Probe` returned at once
+    having read nothing (no capability was ever detected; the replies
+    were only mopped up by the post-probe `StripLateReply` window), and
+    the Decoder couldn't wait out an escape sequence split across two
+    reads, decoding it as Escape plus stray keys — rare on a native
+    terminal, common behind Windows ConPTY (WSL under Windows
+    Terminal). Fixed by `term.OpenInput`, which reopens the controlling
+    terminal (`/dev/tty`) as a separate, pollable file description
+    — after checking it's the same terminal as stdin via `TIOCGPGRP`,
+    since an fd opened from `/dev/tty` reports `/dev/tty`'s own device
+    number — and falls back to stdin otherwise. `App.Run` and the
+    examples that probe read input through it;
+    `term.TestOpenInputInChildWithCtty` is the end-to-end regression
+    (a child with a pty as its controlling terminal: probe detected,
+    split arrow key decoded as one key).
 
 - **Per-region styling for `TextArea`/`List` — done.** Filed as
   `docs/proposals/text-region-styling.md` by a downstream consumer
@@ -888,10 +907,15 @@ rather than being a late add-on.
   no horizontal scroll, and `cursorAtEnd` false on all but a line's
   last row, since an earlier row's end offset *is* the next row's
   start and the cursor there belongs to the next row. Under soft wrap
-  `scrollRow` counts screen rows; the gutter is sized from every line
-  within `innerH` of the cursor's (a superset of what can be on
-  screen), breaking the gutter-width ↔ wrap-width cycle at the cost of
-  occasionally being one digit wide early. `Up`/`Down`/`PageUp`/
+  `scrollRow` counts screen rows; the gutter-width ↔ wrap-width cycle
+  is solved by iterating to a fixed point (`layoutWrapped`): wrap at a
+  candidate width (first the previous frame's), scroll the cursor into
+  view, size the gutter from the lines then on screen, and repeat if
+  that differs, the wider width winning if it never settles. (The first
+  version sized it from every line within `innerH` of the cursor's,
+  which widened it up to `innerH` lines before e.g. line 100 was on
+  screen — and flipped back and forth, reflowing the whole view, as
+  the cursor merely moved near that boundary.) `Up`/`Down`/`PageUp`/
   `PageDown` move by screen row (`moveRows`), keeping the column and
   clamping onto a row's last rune rather than its boundary offset;
   `Home`/`End` deliberately stay whole-line. Key and mouse handling

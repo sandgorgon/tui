@@ -538,26 +538,17 @@ func (w *textAreaWidget) Paint(p *cell.Painter) {
 // screen rows rather than buffer lines.
 //
 // The text width the rows wrap to depends on the gutter's width, which
-// unwrapped Paint sizes from the lines on screen — but which lines are
-// on screen depends on the wrap. To break that cycle, the gutter is
-// sized from every line that *could* be on screen: the cursor's row is
-// always visible and every line takes at least one row, so no visible
-// line is more than innerH lines from the cursor's. That can only make
-// the gutter wider than strictly needed (e.g. one digit early, just
-// before line 100 scrolls into view), never too narrow.
+// (as in unwrapped Paint) is sized from the lines on screen — but which
+// lines are on screen depends on the wrap. That cycle is solved by
+// iterating to a fixed point (see layoutWrapped), starting from the
+// previous frame's gutter width, so the layout only changes when the
+// lines actually on screen need a different gutter — never because the
+// cursor merely moved within an unchanged view.
 func (w *textAreaWidget) paintWrapped(inner *cell.Painter, innerW, innerH int, lines []textLine) {
-	cursorLine := lineIndexOf(lines, w.cursor)
-	from := max(0, cursorLine-innerH)
-	gutterW := gutterWidth(w.opts.Gutter, len(lines), from, cursorLine-from+innerH+1)
-	textW := innerW - gutterW
-	if textW < 1 {
-		gutterW, textW = 0, innerW
-	}
+	rows, gutterW, textW, scrollRow := w.layoutWrapped(innerW, innerH, lines)
 	w.lastTextW, w.lastGutterW = textW, gutterW
 	w.scrollCol = 0
-
-	rows := wrapRows(w.buf, lines, textW)
-	w.scrollRow = clampScroll(w.scrollRow, rowIndexOf(rows, w.cursor), len(rows), innerH)
+	w.scrollRow = scrollRow
 
 	for row := range innerH {
 		ri := w.scrollRow + row
@@ -574,6 +565,48 @@ func (w *textAreaWidget) paintWrapped(inner *cell.Painter, innerW, innerH int, l
 		}
 		w.paintSegment(inner, row, gutterW, textW, vr.seg, 0, vr.last)
 	}
+}
+
+// layoutWrapped picks the gutter width, wrapped rows, text width and
+// scroll row for a soft-wrapped frame. It wraps at a candidate gutter
+// width (first the previous frame's), scrolls the cursor's row into
+// view, and asks Gutter about just the lines that then land on screen;
+// if they need a different width, it repeats with that one. A few
+// rounds always settle in practice; if they don't (two widths each
+// showing lines that need the other), the wider one wins, so gutter
+// text is never cut off.
+func (w *textAreaWidget) layoutWrapped(innerW, innerH int, lines []textLine) (rows []visualRow, gutterW, textW, scrollRow int) {
+	fit := func(g int) (int, int) {
+		if innerW-g < 1 {
+			return 0, innerW
+		}
+		return g, innerW - g
+	}
+	try := func(g int) (need int) {
+		gutterW, textW = fit(g)
+		rows = wrapRows(w.buf, lines, textW)
+		scrollRow = clampScroll(w.scrollRow, rowIndexOf(rows, w.cursor), len(rows), innerH)
+		last := min(scrollRow+innerH, len(rows)) - 1
+		first, lastLine := rows[scrollRow].line, rows[last].line
+		need, _ = fit(gutterWidth(w.opts.Gutter, len(lines), first, lastLine-first+1))
+		return need
+	}
+
+	g := 0
+	if w.opts.Gutter != nil {
+		g = w.lastGutterW
+	}
+	widest := 0
+	for range 4 {
+		need := try(g)
+		if need == gutterW {
+			return
+		}
+		widest = max(widest, gutterW, need)
+		g = need
+	}
+	try(widest)
+	return
 }
 
 // paintSegment paints buffer range seg onto screen row row, in the

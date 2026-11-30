@@ -243,3 +243,55 @@ func TestTextAreaSoftWrapHighlightsAndSelectionSpanRows(t *testing.T) {
 		t.Error("selection doesn't continue onto the wrapped row")
 	}
 }
+
+// numberedLines returns n lines of text, joined by newlines.
+func numberedLines(n int, text string) string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = text
+	}
+	return strings.Join(lines, "\n")
+}
+
+// The gutter is sized from the lines actually on screen, so moving the
+// cursor within an unchanged view never reflows it — even when a line
+// needing a wider gutter (here, line 100) is just a few lines away.
+func TestTextAreaSoftWrapGutterSizedFromVisibleLines(t *testing.T) {
+	cursor := 7 * 93 // start of line 94; each line is "abcdef\n"
+	app, _ := softWrapApp(t, TextAreaOptions{
+		Value:         numberedLines(120, "abcdef"),
+		Gutter:        lineNumberGutter,
+		InitialCursor: &cursor,
+	}, 10, 6)
+	want := []string{"89 abcdef", "90 abcdef", "91 abcdef", "92 abcdef", "93 abcdef", "94 abcdef"}
+	if got := screenRows(app)[:6]; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("rows = %q, want %q (2-digit gutter, no wrapping)", got, want)
+	}
+	app.HandleInput(input.KeyEvent{Key: input.KeyUp})
+	if got := screenRows(app)[:6]; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("after Up rows = %q, want unchanged %q", got, want)
+	}
+}
+
+// When a line needing a wider gutter does scroll into view, the
+// gutter widens, and narrows again once it scrolls back out.
+func TestTextAreaSoftWrapGutterTracksScrolling(t *testing.T) {
+	cursor := 7 * 98 // start of line 99
+	app, _ := softWrapApp(t, TextAreaOptions{
+		Value:         numberedLines(120, "abcdef"),
+		Gutter:        lineNumberGutter,
+		InitialCursor: &cursor,
+	}, 10, 6)
+	app.HandleInput(input.KeyEvent{Key: input.KeyDown}) // onto line 100
+	if got, want := screenRows(app)[4:6], []string{"    f", "100 abcde"}; strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("bottom rows = %q, want %q (3-digit gutter, wrapped)", got, want)
+	}
+	for range 12 {
+		app.HandleInput(input.KeyEvent{Key: input.KeyUp})
+	}
+	for i, got := range screenRows(app)[:6] {
+		if len(got) != len("94 abcdef") || !strings.HasSuffix(got, " abcdef") {
+			t.Errorf("row %d after scrolling back = %q, want a 2-digit line number and unwrapped text (gutter narrowed again)", i, got)
+		}
+	}
+}

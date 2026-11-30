@@ -68,7 +68,11 @@ func run() error {
 	os.Stdout.WriteString("\x1b[?1049h")
 	defer os.Stdout.WriteString("\x1b[?1049l")
 
-	caps, leftover := term.Probe(os.Stdin, os.Stdout, 500*time.Millisecond, term.DetectEnv(os.Getenv))
+	// Read input via term.OpenInput: os.Stdin normally has no read
+	// deadlines, which Probe (and the Decoder) need.
+	in, closeIn := term.OpenInput(os.Stdin)
+	defer closeIn()
+	caps, leftover := term.Probe(in, os.Stdout, 500*time.Millisecond, term.DetectEnv(os.Getenv))
 	renderer := render.NewRenderer(render.Options{
 		ColorLevel:         caps.ColorLevel,
 		SynchronizedOutput: caps.SynchronizedOutput,
@@ -109,7 +113,7 @@ func run() error {
 	go func() {
 		buf := make([]byte, 4096)
 		for {
-			n, err := os.Stdin.Read(buf)
+			n, err := in.Read(buf)
 			if n > 0 {
 				chunk := buf[:n]
 				if time.Now().Before(probeGraceDeadline) {

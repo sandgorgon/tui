@@ -236,6 +236,20 @@ func TestSGRTruecolorColonFormWithEmptyColorspace(t *testing.T) {
 	}
 }
 
+// TestSGRTruecolorLegacyFormFgAndBgTogether: the semicolon form takes
+// exactly r;g;b after 2, so a sequence setting both colors at once must
+// not read the second color's groups as the first's (as a guessed
+// colorspace-id field would).
+func TestSGRTruecolorLegacyFormFgAndBgTogether(t *testing.T) {
+	c := newTestScreen(5, 1, "\x1b[38;2;1;2;3;48;2;4;5;6mX").Buffer().At(0, 0)
+	if want := cell.RGBColor(1, 2, 3); c.Style.Fg != want {
+		t.Errorf("Fg = %+v, want %+v", c.Style.Fg, want)
+	}
+	if want := cell.RGBColor(4, 5, 6); c.Style.Bg != want {
+		t.Errorf("Bg = %+v, want %+v", c.Style.Bg, want)
+	}
+}
+
 func TestSGRIndexedColorBothForms(t *testing.T) {
 	want := cell.IndexedColor(200)
 	if c := newTestScreen(5, 1, "\x1b[38;5;200mX").Buffer().At(0, 0); c.Style.Fg != want {

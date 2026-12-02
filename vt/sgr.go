@@ -139,12 +139,11 @@ func parseExtendedColor(groups [][]int, i int, set func(cell.Color)) int {
 		set(cell.IndexedColor(uint8(groups[i+2][0])))
 		return 2
 	case 2:
-		// Tolerate xterm's optional colorspace-id field here too:
-		// "38;2;r;g;b" (4 groups after 38) or "38;2;CS;r;g;b" (5).
-		if i+5 < len(groups) {
-			set(cell.RGBColor(uint8(groups[i+3][0]), uint8(groups[i+4][0]), uint8(groups[i+5][0])))
-			return 5
-		}
+		// Always exactly r;g;b, as xterm reads it: the colorspace-id
+		// field exists only in the colon form. Guessing it from how
+		// many groups follow would misread a sequence that sets two
+		// colors at once ("38;2;1;2;3;48;2;4;5;6" has groups after the
+		// blue value, but they're the next color's).
 		if i+4 < len(groups) {
 			set(cell.RGBColor(uint8(groups[i+2][0]), uint8(groups[i+3][0]), uint8(groups[i+4][0])))
 			return 4

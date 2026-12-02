@@ -39,12 +39,12 @@ func TestAppendSGRDiff(t *testing.T) {
 		{
 			name: "truecolor fg at ColorTrueColor",
 			from: cell.Style{}, to: cell.Style{Fg: cell.RGBColor(255, 0, 0)},
-			level: term.ColorTrueColor, want: "\x1b[38:2:255:0:0m",
+			level: term.ColorTrueColor, want: "\x1b[38;2;255;0;0m",
 		},
 		{
 			name: "truecolor fg downsampled to 256",
 			from: cell.Style{}, to: cell.Style{Fg: cell.RGBColor(255, 0, 0)},
-			level: term.Color256, want: "\x1b[38:5:196m",
+			level: term.Color256, want: "\x1b[38;5;196m",
 		},
 		{
 			name: "truecolor fg downsampled to 16 (bright red)",
@@ -64,7 +64,19 @@ func TestAppendSGRDiff(t *testing.T) {
 		{
 			name: "underline color",
 			from: cell.Style{}, to: cell.Style{UnderlineColor: cell.RGBColor(1, 2, 3)},
-			level: term.ColorTrueColor, want: "\x1b[58:2:1:2:3m",
+			level: term.ColorTrueColor, want: "\x1b[58:2::1:2:3m",
+		},
+		{
+			// The semicolon form, not "38:2:r:g:b": Windows ConPTY
+			// drops a colon-form color without its colorspace slot.
+			name: "truecolor fg and bg together",
+			from: cell.Style{}, to: cell.Style{Fg: cell.RGBColor(1, 2, 3), Bg: cell.RGBColor(4, 5, 6)},
+			level: term.ColorTrueColor, want: "\x1b[38;2;1;2;3;48;2;4;5;6m",
+		},
+		{
+			name: "indexed underline color keeps the colon form",
+			from: cell.Style{}, to: cell.Style{UnderlineColor: cell.IndexedColor(200)},
+			level: term.Color256, want: "\x1b[58:5:200m",
 		},
 		{
 			name: "multiple changes combine into one sequence",
@@ -84,7 +96,7 @@ func TestAppendSGRDiff(t *testing.T) {
 		{
 			name: "indexed color",
 			from: cell.Style{}, to: cell.Style{Fg: cell.IndexedColor(200)},
-			level: term.Color256, want: "\x1b[38:5:200m",
+			level: term.Color256, want: "\x1b[38;5;200m",
 		},
 	}
 

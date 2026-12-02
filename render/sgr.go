@@ -170,32 +170,45 @@ func ansiColorCode(n uint8, kind int) [][]byte {
 	return [][]byte{appendInt(nil, brightBase+int(n)-8)}
 }
 
-// extendedIndexedCode and extendedRGBCode always use the colon form
-// (e.g. "38:5:200", "38:2:255:0:0"), never the legacy all-semicolon
-// form. This isn't just a style choice: when a sequence sets both
-// foreground and background with the legacy form, "38;2;r;g;b;48;2;
-// r;g;b" is genuinely ambiguous — nothing marks where the first color
-// spec's fields end and the second's begin, since every field is a
-// bare number. The colon form scopes each color spec to one field, so
-// multiple can safely coexist in one SGR sequence. Since this encoder
-// controls its own output, there's no reason to ever emit the unsafe
-// form.
+// extendedIndexedCode and extendedRGBCode use the semicolon form for
+// foreground and background ("38;5;200", "48;2;255;0;0") and the colon
+// form, with ITU T.416's colorspace-id slot left empty, for underline
+// color ("58:5:200", "58:2::255:0:0").
+//
+// The semicolon form is what nearly every program emits and every
+// terminal parses. It was once avoided here as ambiguous when one
+// sequence sets several colors ("38;2;r;g;b;48;2;r;g;b"), but it
+// isn't: 5 always takes exactly one argument and 2 exactly three, which
+// is how xterm and every terminal that follows it reads them. The
+// colon form tui emitted before, "38:2:r:g:b" without the colorspace
+// slot, is not universally understood — Windows ConPTY (WSL under
+// Windows Terminal) drops the whole SGR sequence, so every truecolor
+// change was silently lost there and the screen drifted from what the
+// renderer believed it showed.
+//
+// Underline color keeps the colon form: it has no widely supported
+// semicolon form, and terminals that know SGR 58 at all know it as a
+// colon sequence. The empty colorspace slot is what T.416 specifies.
 func extendedIndexedCode(kind int, n uint8) [][]byte {
-	buf := appendInt(nil, kind)
-	buf = append(buf, ':', '5', ':')
-	buf = appendInt(buf, int(n))
-	return [][]byte{buf}
+	if kind == 58 {
+		buf := appendInt(nil, kind)
+		buf = append(buf, ":5:"...)
+		return [][]byte{appendInt(buf, int(n))}
+	}
+	return [][]byte{appendInt(nil, kind), []byte("5"), appendInt(nil, int(n))}
 }
 
 func extendedRGBCode(kind int, r, g, b uint8) [][]byte {
-	buf := appendInt(nil, kind)
-	buf = append(buf, ':', '2', ':')
-	buf = appendInt(buf, int(r))
-	buf = append(buf, ':')
-	buf = appendInt(buf, int(g))
-	buf = append(buf, ':')
-	buf = appendInt(buf, int(b))
-	return [][]byte{buf}
+	if kind == 58 {
+		buf := appendInt(nil, kind)
+		buf = append(buf, ":2::"...)
+		buf = appendInt(buf, int(r))
+		buf = append(buf, ':')
+		buf = appendInt(buf, int(g))
+		buf = append(buf, ':')
+		return [][]byte{appendInt(buf, int(b))}
+	}
+	return [][]byte{appendInt(nil, kind), []byte("2"), appendInt(nil, int(r)), appendInt(nil, int(g)), appendInt(nil, int(b))}
 }
 
 func appendInt(buf []byte, n int) []byte {

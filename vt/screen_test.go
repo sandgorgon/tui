@@ -425,14 +425,41 @@ func TestResizePreservesTopLeftContent(t *testing.T) {
 	}
 }
 
-func TestResizeGrowClampsScrollRegionAndCursor(t *testing.T) {
+func TestResizeShrinkResetsScrollRegionAndClampsCursor(t *testing.T) {
 	s := newTestScreen(5, 5, "\x1b[2;4r\x1b[5;5H") // scroll region rows 2-4; cursor at bottom-right
 	s.Resize(3, 3)                                 // now smaller than the old cursor position and scroll region
 	if x, y, _ := s.Cursor(); x != 2 || y != 2 {
 		t.Errorf("cursor after shrink = (%d,%d), want clamped to (2,2)", x, y)
 	}
-	if s.scrollBottom != 2 {
-		t.Errorf("scrollBottom after shrink = %d, want clamped to 2", s.scrollBottom)
+	if s.scrollTop != 0 || s.scrollBottom != 2 {
+		t.Errorf("scroll region after shrink = %d-%d, want the full screen 0-2", s.scrollTop, s.scrollBottom)
+	}
+}
+
+// TestResizeGrowScrollsAtTheNewBottom: output that reached the bottom
+// of a small screen must, once the screen grows, run on down to the new
+// bottom row before scrolling, not keep scrolling inside the old height
+// (what a shell in a pane that grew used to do).
+func TestResizeGrowScrollsAtTheNewBottom(t *testing.T) {
+	s := newTestScreen(3, 2, "a\r\nb\r\nc") // filled 2 rows and scrolled once: "b", "c"
+	s.Resize(3, 4)
+	feedStr(s, "\r\nd\r\ne\r\nf")
+	if got, want := dump(s), rows(3, "c", "d", "e", "f"); got != want {
+		t.Errorf("dump after grow = %q, want %q", got, want)
+	}
+	if s.scrollTop != 0 || s.scrollBottom != 3 {
+		t.Errorf("scroll region after grow = %d-%d, want the full screen 0-3", s.scrollTop, s.scrollBottom)
+	}
+}
+
+// TestResizeGrowDropsAnInnerScrollRegion: a region a program set is
+// dropped on resize, as xterm does; the program sets it again when it
+// redraws for its SIGWINCH.
+func TestResizeGrowDropsAnInnerScrollRegion(t *testing.T) {
+	s := newTestScreen(5, 5, "\x1b[2;4r")
+	s.Resize(5, 8)
+	if s.scrollTop != 0 || s.scrollBottom != 7 {
+		t.Errorf("scroll region after grow = %d-%d, want the full screen 0-7", s.scrollTop, s.scrollBottom)
 	}
 }
 

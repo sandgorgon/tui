@@ -112,8 +112,12 @@ func (s *Screen) Size() (cols, rows int) { return s.cols, s.rows }
 // Resize changes the screen's dimensions, preserving as much of the
 // existing primary and alternate content as fits, anchored at the
 // top-left — matching standard terminal resize behavior of not trying
-// to reflow text. The scroll region is clamped to the new size and tab
-// stops reset to the default every-8-columns spacing; scrollback is
+// to reflow text. The scroll region resets to the full new screen, as
+// xterm does: clamping it only on shrink left a grown screen scrolling
+// inside its old bottom margin, so a shell in a pane that grew kept
+// its output in the old height with blank rows below. A program that
+// set its own region redraws on SIGWINCH and sets it again. Tab stops
+// reset to the default every-8-columns spacing; scrollback is
 // untouched.
 func (s *Screen) Resize(cols, rows int) {
 	if cols == s.cols && rows == s.rows {
@@ -125,12 +129,7 @@ func (s *Screen) Resize(cols, rows int) {
 
 	s.resetTabStops()
 
-	if s.scrollBottom >= rows {
-		s.scrollBottom = rows - 1
-	}
-	if s.scrollTop > s.scrollBottom {
-		s.scrollTop = 0
-	}
+	s.scrollTop, s.scrollBottom = 0, rows-1
 
 	s.clampCursor()
 }

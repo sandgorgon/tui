@@ -130,10 +130,10 @@ func (a *App) Resize(width, height int) {
 // repaints — the one place all three stay in sync.
 func (a *App) render() {
 	if fa, ok := a.model.(FocusAware); ok {
-		// Necessarily reports the *previous* frame's focus state — the
+		// Necessarily reports the *previous* frame's focus order — the
 		// new tree (and its focus order) doesn't exist until View()
-		// below returns. See FocusAware's doc comment for why that lag
-		// is never visible on screen.
+		// below returns. See FocusAware's doc comment for when that lag
+		// reaches the screen and how a Model avoids it.
 		var key any
 		if a.focusIdx >= 0 && a.focusIdx < len(a.focusKeys) {
 			key = a.focusKeys[a.focusIdx]

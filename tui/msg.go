@@ -39,13 +39,29 @@ type Model interface {
 // calls SetFocusedKey immediately before View(), so a Model can
 // consult it while building the frame.
 //
-// The key reported is one render call behind the tree View() is about
-// to produce — focus order for the *new* tree isn't known until after
-// View() runs — but this lag is never visible on screen: Run() only
-// flushes to the terminal once per input event, by which point at
-// least one further render() has already caught up (see
-// App.handleInput, which re-renders after forwarding an event to the
-// focused widget).
+// The key reported is the one at the current focus index in the
+// *previous* render's focus order — the new tree's order isn't known
+// until View() returns. A focus move on its own (Tab/Shift-Tab, a
+// click, SetFocus, a FocusRequester request) is reported correctly,
+// since the index is updated before the render that reports it. What
+// lags is a change to the tree itself: when an Update inserts or
+// removes a focusable at or before the focused one (or the index gets
+// clamped because the tree shrank), the frame View() builds still
+// names whichever widget used to sit at that index, which may be one
+// that no longer exists.
+//
+// The next render() catches up, but nothing guarantees one happens
+// before the frame reaches the terminal. Some paths do render again:
+// App.handleInput re-renders after forwarding an event to the focused
+// widget, and Dispatch re-renders when a FocusRequester asks for
+// focus. A Msg applied on its own — a Cmd's result arriving through
+// Run's channel, or a widget's Cmd resolved after its event — gets a
+// single render, and Run flushes that stale frame and keeps it until
+// the next one. An Update that changes the tree in a way that moves
+// focus to a different widget should therefore also request focus
+// through FocusRequester (its render reads the key from the new tree),
+// or the Model should derive the look from its own state rather than
+// from the reported key.
 //
 // This exists so a Model can make presentation decisions that depend
 // on "is focus currently anywhere within this logical group of

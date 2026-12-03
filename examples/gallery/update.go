@@ -57,18 +57,22 @@ func (m *model) Update(msg tui.Msg) (tui.Model, tui.Cmd) {
 	case input.KeyEvent:
 		// Global keys, delivered to Update in parallel with whatever
 		// widget is focused (see docs/DESIGN.md §8's App.HandleInput and
-		// the M8 todo example's identical pattern). F-keys and Ctrl+Q are
+		// the M8 todo example's identical pattern). Ctrl chords are
 		// deliberately used instead of bare letters or Ctrl+C: the Forms
 		// page has free-text fields (typing "q" must not quit) and the
-		// Terminal page hosts a real shell that needs its own Ctrl+C.
+		// Terminal page hosts a real shell that needs its own Ctrl+C. No
+		// function keys, which many terminals and laptops intercept, and
+		// none of Ctrl+Y/Ctrl+Z (the text widgets' redo/undo) or Ctrl+S
+		// (XOFF, which freezes output in many terminals).
+		ctrl := v.Mod&input.ModCtrl != 0
 		switch {
-		case v.Mod&input.ModCtrl != 0 && v.Rune == 'q':
+		case ctrl && v.Rune == 'q':
 			return m, tui.Quit()
-		case v.Key == input.KeyF1:
+		case ctrl && v.Rune == 'p':
 			m.paletteOpen = !m.paletteOpen
-		case v.Key == input.KeyF2:
+		case ctrl && v.Rune == 'o':
 			m.modalOpen = !m.modalOpen
-		case v.Key == input.KeyF3:
+		case ctrl && v.Rune == 'k':
 			m.status = "copied build status to clipboard (OSC 52)"
 			return m, tui.CopyToClipboard("tui gallery: M0-M12 in progress")
 		}

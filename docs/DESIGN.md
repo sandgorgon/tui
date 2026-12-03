@@ -151,9 +151,14 @@ which `App.render()` calls right before `View()` with whichever Focusable's
 `FocusScope` is in effect — a `Modal`/`CommandPalette` body isn't
 key-addressable this way). The key necessarily reflects the *previous*
 frame's focus order, since the new tree doesn't exist until `View()`
-returns — invisible on screen in practice, since `Run()` only flushes to
-the terminal once per input event, by which point at least one further
-`render()` has already caught up.
+returns. A plain focus move is still reported correctly; what lags is an
+`Update` that inserts or removes focusables at or before the focused one.
+A later `render()` catches up, but a `Msg` applied on its own (a `Cmd`'s
+result, a widget's resolved `Cmd`) gets a single render, and `Run()`
+flushes that stale frame. Such an `Update` should also request focus
+through `FocusRequester`, whose render reads the key from the new tree —
+9mux's pane close did exactly this after showing no focused pane until the
+next key.
 
 A retained widget with state that changes on a background goroutine (e.g.
 `widget.Terminal`'s pty reader noticing the child process exited) has no

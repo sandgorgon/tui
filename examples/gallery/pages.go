@@ -22,7 +22,7 @@ func (m *model) View() tui.Node {
 	}
 
 	help := fmt.Sprintf(
-		"Tab: focus  1-4/←→/click: page  F1: palette  F2: modal  F3: copy status  Ctrl+Q: quit  |  %s",
+		"Tab: focus  1-4/←→/click: page  Ctrl+P: palette  Ctrl+O: modal  Ctrl+K: copy status  Ctrl+Q: quit  |  %s",
 		m.status,
 	)
 

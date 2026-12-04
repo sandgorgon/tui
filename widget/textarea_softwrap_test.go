@@ -31,7 +31,7 @@ func TestWrapLine(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			buf := []rune(c.line)
 			var got []string
-			for _, seg := range wrapLine(buf, textLine{0, len(buf)}, c.width) {
+			for _, seg := range wrapLine(buf, textLine{0, len(buf)}, c.width, 0) {
 				got = append(got, string(buf[seg.start:seg.end]))
 			}
 			if strings.Join(got, "|") != strings.Join(c.want, "|") {

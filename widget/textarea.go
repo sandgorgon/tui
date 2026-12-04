@@ -124,6 +124,15 @@ type TextAreaOptions struct {
 	// toggled between frames — the scroll position re-clamps to keep
 	// the cursor visible.
 	SoftWrap bool
+
+	// TabWidth, when positive, draws a tab as blank columns reaching
+	// the next multiple of TabWidth — tab stops counted from the start
+	// of the line, or of the screen row when SoftWrap wraps it. Zero
+	// (the default) draws a tab as a single blank column, as before.
+	// Display only, like SoftWrap: a tab is still one rune in the
+	// buffer and every offset, and the cursor steps over it in one
+	// move. Can be changed between frames.
+	TabWidth int
 }
 
 // TextArea is a multi-line, focusable, bordered (optionally frameless
@@ -228,14 +237,28 @@ func runeCols(r rune) int {
 	return w
 }
 
+// cellCols returns the columns r occupies when it starts at visual
+// column col (counted from the start of its line or wrapped row): a
+// tab reaches the next multiple of tab when tab > 0 (see
+// TextAreaOptions.TabWidth); anything else is runeCols(r), which col
+// doesn't affect.
+func cellCols(r rune, col, tab int) int {
+	if r == '\t' && tab > 0 {
+		return tab - col%tab
+	}
+	return runeCols(r)
+}
+
 // visualWidth returns the number of on-screen columns buf[from:to]
-// occupies — the same quantity Paint's per-line column math has to
-// agree with, so a wide rune (e.g. CJK) counts as 2 rune-buffer
-// columns' worth of screen space, not 1.
-func visualWidth(buf []rune, from, to int) int {
+// occupies, from being the start of a line or wrapped row (tab stops
+// count from there) — the same quantity Paint's per-line column math
+// has to agree with, so a wide rune (e.g. CJK) counts as 2 rune-buffer
+// columns' worth of screen space, not 1, and a tab as many as reach
+// its tab stop.
+func visualWidth(buf []rune, from, to, tab int) int {
 	w := 0
 	for _, r := range buf[from:to] {
-		w += runeCols(r)
+		w += cellCols(r, w, tab)
 	}
 	return w
 }
@@ -245,11 +268,11 @@ func visualWidth(buf []rune, from, to int) int {
 // falls at or past the line's content — the inverse of visualWidth,
 // used to turn a screen column (a mouse click, or a vertical-move's
 // preserved column) back into a buffer position.
-func columnToIndex(buf []rune, from, to, targetCol int) int {
+func columnToIndex(buf []rune, from, to, targetCol, tab int) int {
 	col := 0
 	idx := from
 	for idx < to {
-		w := runeCols(buf[idx])
+		w := cellCols(buf[idx], col, tab)
 		if col+w > targetCol {
 			return idx
 		}
@@ -297,7 +320,7 @@ func isWrapSpace(r rune) bool { return r == ' ' || r == '\t' }
 // the final segment still fills the whole row (only possible at those
 // degenerate widths), an empty segment follows it so the end-of-line
 // cursor has somewhere to go.
-func wrapLine(buf []rune, ln textLine, width int) []textLine {
+func wrapLine(buf []rune, ln textLine, width, tab int) []textLine {
 	limit := width - 1
 	if limit < 1 {
 		limit = width
@@ -306,7 +329,7 @@ func wrapLine(buf []rune, ln textLine, width int) []textLine {
 	start, col, brk := ln.start, 0, -1
 	for i := ln.start; i < ln.end; {
 		r := buf[i]
-		rw := runeCols(r)
+		rw := cellCols(r, col, tab)
 		switch {
 		case col+rw <= limit:
 			col += rw
@@ -332,17 +355,17 @@ func wrapLine(buf []rune, ln textLine, width int) []textLine {
 		}
 	}
 	segs = append(segs, textLine{start, ln.end})
-	if start < ln.end && visualWidth(buf, start, ln.end) >= width {
+	if start < ln.end && visualWidth(buf, start, ln.end, tab) >= width {
 		segs = append(segs, textLine{ln.end, ln.end})
 	}
 	return segs
 }
 
 // wrapRows soft-wraps every line of buf to width columns.
-func wrapRows(buf []rune, lines []textLine, width int) []visualRow {
+func wrapRows(buf []rune, lines []textLine, width, tab int) []visualRow {
 	rows := make([]visualRow, 0, len(lines))
 	for li, ln := range lines {
-		segs := wrapLine(buf, ln, width)
+		segs := wrapLine(buf, ln, width, tab)
 		for si, seg := range segs {
 			rows = append(rows, visualRow{seg: seg, line: li, last: si == len(segs)-1})
 		}
@@ -363,8 +386,8 @@ func rowIndexOf(rows []visualRow, pos int) int {
 // offset, unless this is the line's last row — that end offset is the
 // next row's start, so landing on it would put the cursor on the wrong
 // row.
-func rowColumnToIndex(buf []rune, row visualRow, col int) int {
-	idx := columnToIndex(buf, row.seg.start, row.seg.end, col)
+func rowColumnToIndex(buf []rune, row visualRow, col, tab int) int {
+	idx := columnToIndex(buf, row.seg.start, row.seg.end, col, tab)
 	if !row.last && idx == row.seg.end && idx > row.seg.start {
 		idx--
 	}
@@ -379,7 +402,7 @@ func (w *textAreaWidget) softWrapRows() (rows []visualRow, ok bool) {
 	if !w.opts.SoftWrap || w.lastTextW <= 0 {
 		return nil, false
 	}
-	return wrapRows(w.buf, splitLines(w.buf), w.lastTextW), true
+	return wrapRows(w.buf, splitLines(w.buf), w.lastTextW, w.opts.TabWidth), true
 }
 
 // gutterTextWidth returns s's on-screen column width, matching
@@ -499,7 +522,7 @@ func (w *textAreaWidget) Paint(p *cell.Painter) {
 		return
 	}
 	cursorLine := lineIndexOf(lines, w.cursor)
-	cursorCol := visualWidth(w.buf, lines[cursorLine].start, w.cursor)
+	cursorCol := visualWidth(w.buf, lines[cursorLine].start, w.cursor, w.opts.TabWidth)
 
 	w.scrollRow = clampScroll(w.scrollRow, cursorLine, len(lines), innerH)
 
@@ -584,7 +607,7 @@ func (w *textAreaWidget) layoutWrapped(innerW, innerH int, lines []textLine) (ro
 	}
 	try := func(g int) (need int) {
 		gutterW, textW = fit(g)
-		rows = wrapRows(w.buf, lines, textW)
+		rows = wrapRows(w.buf, lines, textW, w.opts.TabWidth)
 		scrollRow = clampScroll(w.scrollRow, rowIndexOf(rows, w.cursor), len(rows), innerH)
 		last := min(scrollRow+innerH, len(rows)) - 1
 		first, lastLine := rows[scrollRow].line, rows[last].line
@@ -642,9 +665,10 @@ func (w *textAreaWidget) paintSegment(inner *cell.Painter, row, gutterW, textW i
 	// skipped entirely — col then overshoots skipCols by the
 	// glyph's leftover column(s), which the loop below renders
 	// blank rather than drawing half a glyph.
+	tab := w.opts.TabWidth
 	idx, col := seg.start, 0
 	for idx < seg.end && col < skipCols {
-		col += runeCols(w.buf[idx])
+		col += cellCols(w.buf[idx], col, tab)
 		idx++
 	}
 
@@ -669,7 +693,14 @@ func (w *textAreaWidget) paintSegment(inner *cell.Painter, row, gutterW, textW i
 		width := 1
 		if !atEnd {
 			r = w.buf[idx]
-			width = runeCols(r)
+			width = cellCols(r, col, tab)
+		}
+		isTab := !atEnd && r == '\t'
+		if isTab {
+			// A tab is blank columns up to its tab stop; one running
+			// past the right edge is just cut there.
+			r = ' '
+			width = min(width, textW-screenCol)
 		}
 		if screenCol+width > textW {
 			// A wide rune that would only half-fit at the row's
@@ -693,6 +724,13 @@ func (w *textAreaWidget) paintSegment(inner *cell.Painter, row, gutterW, textW i
 		isCursor := idx == w.cursor && (idx < seg.end || (idx == seg.end && cursorAtEnd))
 		style := highlightStyle(base, w.focused, inSel, isCursor)
 		inner.SetCell(gutterW+screenCol, row, r, style)
+		if isTab {
+			// The cursor sits on the tab's first column only.
+			rest := highlightStyle(base, w.focused, inSel, false)
+			for c := 1; c < width; c++ {
+				inner.SetCell(gutterW+screenCol+c, row, ' ', rest)
+			}
+		}
 
 		screenCol += width
 		col += width
@@ -835,7 +873,7 @@ func (w *textAreaWidget) moveVertical(delta int, shift bool) {
 		return
 	}
 	lineStart, lineEnd := lineBounds(w.buf, w.cursor)
-	col := visualWidth(w.buf, lineStart, w.cursor)
+	col := visualWidth(w.buf, lineStart, w.cursor, w.opts.TabWidth)
 
 	var targetStart, targetEnd int
 	switch {
@@ -853,7 +891,7 @@ func (w *textAreaWidget) moveVertical(delta int, shift bool) {
 		return
 	}
 
-	w.moveTo(columnToIndex(w.buf, targetStart, targetEnd, col), shift)
+	w.moveTo(columnToIndex(w.buf, targetStart, targetEnd, col, w.opts.TabWidth), shift)
 }
 
 // movePage moves the cursor by one screenful of lines (dir<0 up,
@@ -874,13 +912,13 @@ func (w *textAreaWidget) movePage(dir int, shift bool) {
 
 	lines := splitLines(w.buf)
 	lineStart, _ := lineBounds(w.buf, w.cursor)
-	col := visualWidth(w.buf, lineStart, w.cursor)
+	col := visualWidth(w.buf, lineStart, w.cursor, w.opts.TabWidth)
 
 	target := lineIndexOf(lines, w.cursor) + dir*n
 	target = max(0, min(target, len(lines)-1))
 
 	ln := lines[target]
-	w.moveTo(columnToIndex(w.buf, ln.start, ln.end, col), shift)
+	w.moveTo(columnToIndex(w.buf, ln.start, ln.end, col, w.opts.TabWidth), shift)
 }
 
 // moveRows is moveVertical/movePage for soft wrap: it moves the
@@ -891,7 +929,7 @@ func (w *textAreaWidget) movePage(dir int, shift bool) {
 // on the first/last row like movePage.
 func (w *textAreaWidget) moveRows(rows []visualRow, delta int, clamp, shift bool) {
 	ri := rowIndexOf(rows, w.cursor)
-	col := visualWidth(w.buf, rows[ri].seg.start, w.cursor)
+	col := visualWidth(w.buf, rows[ri].seg.start, w.cursor, w.opts.TabWidth)
 	target := ri + delta
 	switch {
 	case clamp:
@@ -903,7 +941,7 @@ func (w *textAreaWidget) moveRows(rows []visualRow, delta int, clamp, shift bool
 		w.moveTo(len(w.buf), shift)
 		return
 	}
-	w.moveTo(rowColumnToIndex(w.buf, rows[target], col), shift)
+	w.moveTo(rowColumnToIndex(w.buf, rows[target], col, w.opts.TabWidth), shift)
 }
 
 // isWordChar reports whether r is part of a "word" for Ctrl+Left/
@@ -988,7 +1026,7 @@ func (w *textAreaWidget) setCursorFromMouse(me input.MouseEvent) {
 
 	if rows, ok := w.softWrapRows(); ok {
 		ri := max(0, min(w.scrollRow+y, len(rows)-1))
-		w.cursor = rowColumnToIndex(w.buf, rows[ri], max(0, x))
+		w.cursor = rowColumnToIndex(w.buf, rows[ri], max(0, x), w.opts.TabWidth)
 		return
 	}
 
@@ -997,7 +1035,7 @@ func (w *textAreaWidget) setCursorFromMouse(me input.MouseEvent) {
 	ln := lines[lineIdx]
 
 	targetCol := max(0, w.scrollCol+x)
-	w.cursor = columnToIndex(w.buf, ln.start, ln.end, targetCol)
+	w.cursor = columnToIndex(w.buf, ln.start, ln.end, targetCol, w.opts.TabWidth)
 }
 
 func (w *textAreaWidget) Focusable() bool         { return true }

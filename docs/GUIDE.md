@@ -275,6 +275,11 @@ and every offset are unchanged — so `Up`/`Down`/`PageUp`/`PageDown` move
 by screen row while `Home`/`End` still go to the start/end of the whole
 line, and a `Gutter` shows its text on a line's first row only.
 
+A tab is drawn one column wide by default. Set `TextAreaOptions.TabWidth`
+(e.g. 4 or 8) to draw it as blank columns reaching the next tab stop
+instead; cursor movement, clicks and wrapping all follow those columns,
+while the buffer keeps the tab as one rune.
+
 ## 8. Styling: cell.Style directly, or style.Theme
 
 Every visible thing — `tui.Text`, a widget's rows, borders — is

@@ -939,6 +939,22 @@ rather than being a late add-on.
   gutter numbering only first rows; highlights and selection across a
   wrap). `go build/vet/gofmt/test -race` clean across the whole repo.
 
+- **`TextArea`: tab stops — done.** Surfaced by 9ed, whose new
+  document view expands tabs to tab stops while its Edit mode's
+  `TextArea` drew every tab one column wide, so Go code's indentation
+  jumped on entering a card. `TextAreaOptions.TabWidth int`, zero (the
+  default) keeping the one-column tab. A tab's width depends on where
+  it starts, so every column helper (`visualWidth`, `columnToIndex`,
+  `wrapLine`/`wrapRows`, `rowColumnToIndex`) now takes the tab width
+  and measures through `cellCols(r, col, tab)`; tab stops count from
+  the start of the line, or of the screen row under soft wrap — the
+  same origin those helpers already measure from, so cursor columns,
+  vertical moves, clicks and horizontal scroll stay consistent with
+  what's painted. `paintSegment` paints a tab as blank cells up to its
+  stop (cut at the right edge), the cursor on its first cell only.
+  Display-only, like soft wrap: a tab is still one rune and one cursor
+  step. 9 tests in `widget/textarea_tab_test.go`.
+
 ---
 
 ## 10. Testing strategy

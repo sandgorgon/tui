@@ -90,8 +90,15 @@ needing a mutex around your Model. `tui.Batch(cmds...)` runs several
 thing. `tui.Quit()` is a `Cmd` that ends the run loop — returning it
 is the normal way to exit. `tui.CopyToClipboard(text)` is the same
 shape, for writing to the system clipboard via OSC 52, and so is
-`tui.SetTitle(title)`, for the terminal's window title (the previous
-title comes back when `Run` returns).
+`tui.SetTitle(title)`, for a one-off window title.
+
+For a window title that follows your app's state, give your `Model` a
+`WindowTitle() string` method (`tui.WindowTitler`) instead. `Run`
+calls it after every redraw and writes the title only when it changes,
+so it always matches the current state. Separate `SetTitle` Cmds run
+concurrently, so two sent close together can land in either order.
+Either way, the terminal's previous title comes back when `Run`
+returns.
 
 ## 3. Node and View: declarative, not retained
 

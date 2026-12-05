@@ -328,7 +328,7 @@ func (a *App) handleInput(e input.Event) (dispatchCmd Cmd, widgetCmd Cmd, widget
 // (e.g. restoring cursor position across a tab/pane switch driven by
 // TextArea.OnCursorChange).
 //
-// QuitMsg/ClipboardMsg/FocusMsg are deliberately left unresolved (an
+// QuitMsg/ClipboardMsg/TitleMsg/FocusMsg are deliberately left unresolved (an
 // Immediate-shaped Cmd for the caller to run as before): they're
 // one-shot side-effecting commands, not state #18's race can corrupt,
 // and actually applying them (writing the clipboard, stopping Run)
@@ -349,7 +349,7 @@ func (a *App) resolveWidgetCmd(c Cmd) []Cmd {
 		return out
 	}
 	switch msg.(type) {
-	case QuitMsg, ClipboardMsg, FocusMsg:
+	case QuitMsg, ClipboardMsg, TitleMsg, FocusMsg:
 		return []Cmd{func() Msg { return msg }}
 	default:
 		if follow := a.Dispatch(msg); follow != nil {
@@ -470,6 +470,15 @@ func (a *App) Run() error {
 	// on a cursor-hiding widget doesn't leave the real terminal's
 	// cursor hidden after exit (#29).
 	defer os.Stdout.WriteString("\x1b[?25h")
+	// Restore the terminal's own title if this run ever set one (see
+	// SetTitle): saved lazily, on the first TitleMsg, so an app that
+	// never sets a title never touches the terminal's title stack.
+	titleSaved := false
+	defer func() {
+		if titleSaved {
+			_ = term.PopTitle(os.Stdout)
+		}
+	}()
 
 	// Read input through term.OpenInput, not os.Stdin directly: an
 	// inherited stdin normally has no read deadlines, which would make
@@ -568,6 +577,12 @@ func (a *App) Run() error {
 				// from whatever Cmd produced this Msg — see
 				// CopyToClipboard's doc comment on why that matters.
 				_ = term.WriteClipboard(os.Stdout, m.Text)
+			case TitleMsg:
+				if !titleSaved {
+					_ = term.PushTitle(os.Stdout)
+					titleSaved = true
+				}
+				_ = term.WriteTitle(os.Stdout, m.Title)
 			case FocusMsg:
 				// SetFocus itself only updates a.buf (via render()); it
 				// doesn't flush to the terminal, so this needs the same

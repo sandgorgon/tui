@@ -132,6 +132,22 @@ func CopyToClipboard(text string) Cmd {
 	return func() Msg { return ClipboardMsg{Text: text} }
 }
 
+// TitleMsg, produced by SetTitle, tells Run to set the terminal's
+// window title.
+type TitleMsg struct{ Title string }
+
+// SetTitle is a Cmd that sets the terminal's window/tab title (OSC 2,
+// term.WriteTitle) — what a terminal tab, a window manager or a
+// multiplexer pane shows for this app. Like CopyToClipboard it writes
+// nothing itself: Run writes it on its own goroutine, so it can't
+// interleave with render output. The first SetTitle of a run also
+// saves the terminal's previous title (term.PushTitle), and Run puts
+// it back when it returns (term.PopTitle), so an app's title doesn't
+// outlive it on terminals with a title stack.
+func SetTitle(title string) Cmd {
+	return func() Msg { return TitleMsg{Title: title} }
+}
+
 // ReleaseMsg is delivered to Model.Update when the focused
 // RawKeyClaimer's ReleaseKey is pressed, in place of the raw KeyEvent
 // (which is consumed, never forwarded to the widget or to Update).

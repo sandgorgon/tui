@@ -590,3 +590,68 @@ func closeApp(t *testing.T, app *tui.App) {
 		t.Errorf("Close: %v", err)
 	}
 }
+
+// pendingMsgs paints tr until want of its Terminal's pending Msgs have
+// arrived (or the deadline passes), collecting them in order.
+func pendingMsgs(t *testing.T, tr *tui.Tree, buf *cell.Buffer, want int) []tui.Msg {
+	t.Helper()
+	src, ok := tr.Focusables()[0].(tui.PendingMsgSource)
+	if !ok {
+		t.Fatal("terminal widget does not implement tui.PendingMsgSource")
+	}
+	var got []tui.Msg
+	deadline := time.Now().Add(3 * time.Second)
+	for len(got) < want && time.Now().Before(deadline) {
+		tr.Paint(cell.NewPainter(buf))
+		if msg := src.TakePendingMsg(); msg != nil {
+			got = append(got, msg)
+			continue
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return got
+}
+
+func TestTerminalReportsTitleAndClipboard(t *testing.T) {
+	// Sets a title, copies "hi" (base64 aGk=) via OSC 52, then retitles.
+	script := `printf '\033]2;first\007\033]52;c;aGk=\007'; sleep 0.3; printf '\033]0;second\007'; sleep 5`
+	node := Terminal(TerminalOptions{
+		Command:     exec.Command("sh", "-c", script),
+		OnTitle:     func(title string) tui.Msg { return "title:" + title },
+		OnClipboard: func(text string) tui.Msg { return "clip:" + text },
+	})
+	buf := cell.NewBuffer(20, 3)
+	var tr tui.Tree
+	tr.Reconcile(node)
+	defer tr.Close()
+
+	got := pendingMsgs(t, &tr, buf, 3)
+	want := []tui.Msg{"clip:hi", "title:first", "title:second"}
+	if len(got) != len(want) {
+		t.Fatalf("pending Msgs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("Msg %d = %v, want %v (all: %v)", i, got[i], want[i], got)
+		}
+	}
+	if extra := tr.Focusables()[0].(tui.PendingMsgSource).TakePendingMsg(); extra != nil {
+		t.Errorf("unchanged title reported again: %v", extra)
+	}
+}
+
+func TestTerminalWithoutClipboardCallbackDropsWritesButStillExits(t *testing.T) {
+	node := Terminal(TerminalOptions{
+		Command: exec.Command("sh", "-c", `printf '\033]52;c;aGk=\007'`),
+		OnExit:  func(error) tui.Msg { return "exited" },
+	})
+	buf := cell.NewBuffer(20, 3)
+	var tr tui.Tree
+	tr.Reconcile(node)
+	defer tr.Close()
+
+	got := pendingMsgs(t, &tr, buf, 1)
+	if len(got) != 1 || got[0] != "exited" {
+		t.Fatalf("pending Msgs = %v, want [exited] (clipboard write dropped, no OnClipboard)", got)
+	}
+}

@@ -319,9 +319,12 @@ model:
   reverse/blink, 16/256/24-bit foreground+background.
 - Scrolling regions (DECSTBM), tab stops, autowrap (DECAWM), origin mode
   (DECOM), insert/replace mode.
-- OSC 0/2 (window/tab title captured as metadata), OSC 8 (hyperlinks
-  captured as cell metadata, exposed for the `Terminal` widget to make
-  clickable).
+- OSC 0/2 (window/tab title captured as metadata, reported to the host
+  through `TerminalOptions.OnTitle`), OSC 8 (hyperlinks captured as cell
+  metadata, exposed for the `Terminal` widget to make clickable), OSC 52
+  clipboard writes (queued for the host, which decides whether to
+  forward them — `TerminalOptions.OnClipboard`; clipboard *reads* are
+  never answered, so a hosted program can't see the user's clipboard).
 - Transparent passthrough of mouse-reporting and bracketed-paste sequences
   so the host app can choose to consume them or forward them to the child.
 - Response generation for DA1/DA2/CPR/DSR queries — required for many real

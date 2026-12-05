@@ -1,6 +1,8 @@
 package vt
 
 import (
+	"encoding/base64"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -469,5 +471,43 @@ func TestResizeNoOpWhenSameSize(t *testing.T) {
 	s.Resize(4, 2)
 	if got := dump(s); got != before {
 		t.Errorf("dump after no-op resize = %q, want unchanged %q", got, before)
+	}
+}
+
+func TestOSC52ClipboardWrite(t *testing.T) {
+	// "hello" in base64, once with BEL and once with ST as terminator,
+	// and with an empty selection parameter.
+	s := newTestScreen(5, 1, "\x1b]52;c;aGVsbG8=\x07\x1b]52;;d29ybGQ=\x1b\\")
+	got := s.TakeClipboardWrites()
+	if len(got) != 2 || got[0] != "hello" || got[1] != "world" {
+		t.Fatalf("TakeClipboardWrites() = %q, want [hello world]", got)
+	}
+	if again := s.TakeClipboardWrites(); again != nil {
+		t.Errorf("second TakeClipboardWrites() = %q, want nil (already taken)", again)
+	}
+}
+
+func TestOSC52IgnoresQueryClearAndGarbage(t *testing.T) {
+	s := newTestScreen(5, 1, "\x1b]52;c;?\x07\x1b]52;c;\x07\x1b]52;c;!!notbase64!!\x07\x1b]52;nosemicolon\x07")
+	if got := s.TakeClipboardWrites(); got != nil {
+		t.Errorf("TakeClipboardWrites() = %q, want nil", got)
+	}
+	if resp := s.TakeResponses(); len(resp) != 0 {
+		t.Errorf("a clipboard query was answered with %q; it must never reveal the clipboard", resp)
+	}
+}
+
+func TestOSC52KeepsOnlyNewestWrites(t *testing.T) {
+	var feed strings.Builder
+	for i := 0; i < maxPendingClipboard+5; i++ {
+		feed.WriteString("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(strconv.Itoa(i))) + "\x07")
+	}
+	s := newTestScreen(5, 1, feed.String())
+	got := s.TakeClipboardWrites()
+	if len(got) != maxPendingClipboard {
+		t.Fatalf("len = %d, want %d", len(got), maxPendingClipboard)
+	}
+	if want := strconv.Itoa(maxPendingClipboard + 4); got[len(got)-1] != want {
+		t.Errorf("newest = %q, want %q", got[len(got)-1], want)
 	}
 }

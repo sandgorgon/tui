@@ -45,6 +45,23 @@ type TerminalOptions struct {
 	// child actually exits.
 	OnExit func(err error) tui.Msg
 
+	// OnTitle, if non-nil, is called with the child's window title each
+	// time it changes (OSC 0/1/2 — shells commonly set it to
+	// user@host:cwd, editors to the file being edited), and its Msg is
+	// delivered the same way as OnExit's. A title the child sets and
+	// then sets back before the next delivery may not be reported.
+	OnTitle func(title string) tui.Msg
+
+	// OnClipboard, if non-nil, is called with each text the child asks
+	// to put on the clipboard (an OSC 52 write, e.g. a shell's or
+	// editor's own copy command), delivered the same way as OnExit's,
+	// oldest first. Terminal never writes a clipboard itself: a host
+	// that wants the copy to work forwards it, typically by having
+	// Update return tui.CopyToClipboard(text). Leave it nil to drop
+	// them. Requests to read the clipboard are never answered (see
+	// vt.Screen.TakeClipboardWrites).
+	OnClipboard func(text string) tui.Msg
+
 	// WantsRawTab, if true, claims Tab for the child process (e.g.
 	// shell tab-completion) instead of App's global Tab focus
 	// navigation (see tui.RawKeyClaimer) — off by default, so existing
@@ -148,6 +165,12 @@ type terminalWidget struct {
 	exitErr      error
 	exitNotified bool
 
+	// clipboard holds OSC 52 writes collected from screen in readLoop,
+	// waiting for TakePendingMsg to hand them to OnClipboard.
+	clipboard []string
+	// reportedTitle is the last title OnTitle was told about.
+	reportedTitle string
+
 	lastCols, lastRows int
 	focused            bool
 
@@ -209,6 +232,12 @@ func (w *terminalWidget) readLoop() {
 			// child keeps producing more of it underneath.
 			w.scrollOffset = 0
 			resp := w.screen.TakeResponses()
+			if clip := w.screen.TakeClipboardWrites(); len(clip) > 0 {
+				w.clipboard = append(w.clipboard, clip...)
+				if n := len(w.clipboard); n > maxPendingClipboard {
+					w.clipboard = w.clipboard[n-maxPendingClipboard:]
+				}
+			}
 			w.mu.Unlock()
 			if len(resp) > 0 {
 				_, _ = w.stream.Write(resp)
@@ -347,11 +376,42 @@ func (w *terminalWidget) scrollByLocked(delta int) {
 	w.scrollOffset = min(off, w.screen.ScrollbackLen())
 }
 
-// TakePendingMsg implements tui.PendingMsgSource: once the child has
-// exited, OnExit's Msg (if any) is reported exactly once, on whatever
-// App.Dispatch call runs next — see Terminal's doc comment for why
-// this, rather than HandleEvent, is what fires it.
+// maxPendingClipboard bounds the OSC 52 writes a Terminal holds between
+// deliveries, keeping the newest — each replaces the clipboard anyway.
+const maxPendingClipboard = 8
+
+// TakePendingMsg implements tui.PendingMsgSource, reporting at most one
+// Msg per call, in this order: OnClipboard's for the oldest pending
+// clipboard write, then OnTitle's if the title changed since it was
+// last reported, then — once the child has exited — OnExit's, exactly
+// once. App.Dispatch keeps draining until nothing is pending, so all of
+// them arrive on whatever Dispatch runs next — see Terminal's doc
+// comment for why this, rather than HandleEvent, is what fires them.
 func (w *terminalWidget) TakePendingMsg() tui.Msg {
+	w.mu.Lock()
+	var clip string
+	hasClip := len(w.clipboard) > 0
+	if hasClip {
+		clip = w.clipboard[0]
+		w.clipboard = w.clipboard[1:]
+	}
+	title, titleChanged := "", false
+	if !hasClip && w.screen != nil && w.screen.Title() != w.reportedTitle {
+		title, titleChanged = w.screen.Title(), true
+		w.reportedTitle = title
+	}
+	w.mu.Unlock()
+
+	if hasClip {
+		if w.opts.OnClipboard != nil {
+			return w.opts.OnClipboard(clip)
+		}
+		return w.TakePendingMsg() // dropped: try the next pending thing
+	}
+	if titleChanged && w.opts.OnTitle != nil {
+		return w.opts.OnTitle(title)
+	}
+
 	w.mu.Lock()
 	exited, exitErr, notified := w.exited, w.exitErr, w.exitNotified
 	if exited && !notified {

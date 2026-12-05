@@ -370,3 +370,25 @@ func TestResolveWidgetCmdLeavesTitleMsgForRun(t *testing.T) {
 		t.Fatalf("follow-up cmd produced %#v, want TitleMsg{Title: \"9sh\"}", follow[0]())
 	}
 }
+
+type titlerTestModel struct {
+	appTestModel
+	title string
+}
+
+func (m *titlerTestModel) WindowTitle() string { return m.title }
+
+func TestAppWindowTitleReadsWindowTitler(t *testing.T) {
+	m := &titlerTestModel{title: "9sh: make"}
+	a := NewApp(m, 10, 3)
+	if title, ok := a.windowTitle(); !ok || title != "9sh: make" {
+		t.Errorf("windowTitle = %q, %v; want \"9sh: make\", true", title, ok)
+	}
+	m.title = ""
+	if _, ok := a.windowTitle(); ok {
+		t.Error("an empty WindowTitle should leave the terminal's title alone (ok=false)")
+	}
+	if _, ok := NewApp(&appTestModel{}, 10, 3).windowTitle(); ok {
+		t.Error("a Model without WindowTitle names no title")
+	}
+}

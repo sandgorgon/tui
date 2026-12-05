@@ -479,6 +479,15 @@ func (a *App) Run() error {
 			_ = term.PopTitle(os.Stdout)
 		}
 	}()
+	shownTitle := ""
+	writeTitle := func(title string) {
+		if !titleSaved {
+			_ = term.PushTitle(os.Stdout)
+			titleSaved = true
+		}
+		_ = term.WriteTitle(os.Stdout, title)
+		shownTitle = title
+	}
 
 	// Read input through term.OpenInput, not os.Stdin directly: an
 	// inherited stdin normally has no read deadlines, which would make
@@ -551,6 +560,9 @@ func (a *App) Run() error {
 
 	redraw := func() {
 		_ = renderer.Render(os.Stdout, a.buf, 0, 0, false)
+		if title, ok := a.windowTitle(); ok && title != shownTitle {
+			writeTitle(title)
+		}
 	}
 	redraw()
 
@@ -578,11 +590,7 @@ func (a *App) Run() error {
 				// CopyToClipboard's doc comment on why that matters.
 				_ = term.WriteClipboard(os.Stdout, m.Text)
 			case TitleMsg:
-				if !titleSaved {
-					_ = term.PushTitle(os.Stdout)
-					titleSaved = true
-				}
-				_ = term.WriteTitle(os.Stdout, m.Title)
+				writeTitle(m.Title)
 			case FocusMsg:
 				// SetFocus itself only updates a.buf (via render()); it
 				// doesn't flush to the terminal, so this needs the same
@@ -610,6 +618,17 @@ func (a *App) Run() error {
 			return err
 		}
 	}
+}
+
+// windowTitle is the title the Model names through WindowTitler, if it
+// implements it and names one (ok is false for "").
+func (a *App) windowTitle() (title string, ok bool) {
+	wt, isTitler := a.model.(WindowTitler)
+	if !isTitler {
+		return "", false
+	}
+	title = wt.WindowTitle()
+	return title, title != ""
 }
 
 // prefixedReader replays prefix (term.Probe's leftover bytes) before

@@ -144,8 +144,27 @@ type TitleMsg struct{ Title string }
 // saves the terminal's previous title (term.PushTitle), and Run puts
 // it back when it returns (term.PopTitle), so an app's title doesn't
 // outlive it on terminals with a title stack.
+//
+// Run executes every Cmd on its own goroutine, so two SetTitles issued
+// close together can be written in either order, leaving the older
+// title showing. For a title that follows the app's state, implement
+// WindowTitler instead; SetTitle suits a one-off title.
 func SetTitle(title string) Cmd {
 	return func() Msg { return TitleMsg{Title: title} }
+}
+
+// WindowTitler is an optional interface for a Model that names the
+// terminal's window/tab title from its own state, the way View names
+// its screen. Run calls WindowTitle after every redraw (so after any
+// Update, and after FocusAware.SetFocusedKey has seen the latest focus)
+// and writes it (term.WriteTitle) only when it differs from what it
+// last wrote, so the terminal always ends up showing the title for the
+// current state. An empty title leaves the terminal's title alone.
+//
+// As with SetTitle, the terminal's previous title is saved before the
+// first write and restored when Run returns.
+type WindowTitler interface {
+	WindowTitle() string
 }
 
 // ReleaseMsg is delivered to Model.Update when the focused

@@ -89,7 +89,9 @@ needing a mutex around your Model. `tui.Batch(cmds...)` runs several
 `Cmd`s concurrently when one `Update` needs to kick off more than one
 thing. `tui.Quit()` is a `Cmd` that ends the run loop — returning it
 is the normal way to exit. `tui.CopyToClipboard(text)` is the same
-shape, for writing to the system clipboard via OSC 52.
+shape, for writing to the system clipboard via OSC 52, and so is
+`tui.SetTitle(title)`, for the terminal's window title (the previous
+title comes back when `Run` returns).
 
 ## 3. Node and View: declarative, not retained
 

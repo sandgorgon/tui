@@ -353,3 +353,20 @@ func TestResolveWidgetCmdLeavesSpecialMsgsUnresolved(t *testing.T) {
 		t.Fatalf("follow-up cmd produced %#v, want ClipboardMsg{Text: \"hi\"}", follow[0]())
 	}
 }
+
+func TestResolveWidgetCmdLeavesTitleMsgForRun(t *testing.T) {
+	m := &focusTestModel{}
+	a := NewApp(m, 10, 3)
+	m.seen = nil
+
+	follow := a.resolveWidgetCmd(SetTitle("9sh"))
+	if len(m.seen) != 0 {
+		t.Fatalf("Model.Update saw %v, want none — TitleMsg is Run's to write", m.seen)
+	}
+	if len(follow) != 1 {
+		t.Fatalf("follow-up cmds = %d, want 1 (the TitleMsg, for Run to handle)", len(follow))
+	}
+	if tm, ok := follow[0]().(TitleMsg); !ok || tm.Title != "9sh" {
+		t.Fatalf("follow-up cmd produced %#v, want TitleMsg{Title: \"9sh\"}", follow[0]())
+	}
+}

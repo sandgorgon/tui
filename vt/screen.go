@@ -61,6 +61,10 @@ type Screen struct {
 
 	title string
 
+	// clipboard holds OSC 52 writes not yet collected by
+	// TakeClipboardWrites, oldest first — see oscClipboard.
+	clipboard []string
+
 	sb *scrollback
 
 	mouseMode          MouseMode
@@ -105,6 +109,18 @@ func (s *Screen) CursorShape() CursorShape { return s.cursorShape }
 
 // Title returns the most recently set window/tab title (OSC 0/1/2).
 func (s *Screen) Title() string { return s.title }
+
+// TakeClipboardWrites returns, and forgets, the texts the child asked
+// to put on the clipboard (OSC 52) since the last call, oldest first —
+// the same take-and-clear shape as TakeResponses. Screen never touches
+// a real clipboard itself: a host decides whether to forward these to
+// its own terminal (see widget.TerminalOptions.OnClipboard). Requests
+// to read the clipboard are never answered — see oscClipboard.
+func (s *Screen) TakeClipboardWrites() []string {
+	w := s.clipboard
+	s.clipboard = nil
+	return w
+}
 
 // Size returns the screen's dimensions.
 func (s *Screen) Size() (cols, rows int) { return s.cols, s.rows }

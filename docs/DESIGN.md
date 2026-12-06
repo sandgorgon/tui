@@ -958,6 +958,22 @@ rather than being a late add-on.
   Display-only, like soft wrap: a tab is still one rune and one cursor
   step. 9 tests in `widget/textarea_tab_test.go`.
 
+- **`TextArea`: app-made edits — done.** Surfaced by 9ed, whose
+  selection cut/paste could only change a mounted `TextArea` by
+  remounting it with a new `Value`, which threw away its undo history
+  (so `Ctrl+Z` couldn't undo the cut, or anything typed before it).
+  `TextAreaOptions.Edit TextAreaEdit{Seq, Start, End, Text, Cursor}`:
+  a declarative prop, read every frame like the rest, applied in
+  `Reconcile` when its `Seq` is new (0 = none). A `Seq` present at
+  mount is recorded, not applied — `Value` already holds it. A content
+  change pushes one undo step (snapshot, as for `insertString`); a
+  pure cursor move pushes none; the selection is dropped. `Reconcile`
+  can't return a `Cmd`, so the callbacks' `Msg`s go through
+  `tui.PendingMsgSource`, one per `TakePendingMsg`: each delivery
+  dispatches and re-collects, so the queue drains in the same
+  `Dispatch`. 7 tests in `widget/textarea_edit_test.go`, each guard
+  removed once to confirm a test fails without it.
+
 ---
 
 ## 10. Testing strategy

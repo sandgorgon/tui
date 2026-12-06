@@ -289,6 +289,18 @@ A tab is drawn one column wide by default. Set `TextAreaOptions.TabWidth`
 instead; cursor movement, clicks and wrapping all follow those columns,
 while the buffer keeps the tab as one rune.
 
+`TextArea` owns its content after mount (`Value` is only the initial
+text), so to change it yourself — your own cut and paste, a change
+that arrived from elsewhere, moving the cursor to a search match —
+set `TextAreaOptions.Edit` to a `TextAreaEdit`: replace the runes
+`[Start, End)` with `Text` and put the cursor at `Cursor`. Give each
+edit a new `Seq`; the field applies a `Seq` once, so you can leave the
+last edit in place. A content change is one undo step, like a
+keystroke, so `Ctrl+Z` undoes it and the earlier history stays, and
+`OnChange`/`OnCursorChange`/`OnSelectionChange` report the result as
+for a keystroke. Remounting the field (a new `Key`) instead would lose
+its undo history.
+
 ## 8. Styling: cell.Style directly, or style.Theme
 
 Every visible thing — `tui.Text`, a widget's rows, borders — is

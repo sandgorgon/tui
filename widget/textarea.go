@@ -125,6 +125,11 @@ type TextAreaOptions struct {
 	// the cursor visible.
 	SoftWrap bool
 
+	// Edit is a change the application makes to the mounted field's
+	// content or cursor — see TextAreaEdit. Read every frame; applied
+	// once per new Seq.
+	Edit TextAreaEdit
+
 	// TabWidth, when positive, draws a tab as blank columns reaching
 	// the next multiple of TabWidth — tab stops counted from the start
 	// of the line, or of the screen row when SoftWrap wraps it. Zero
@@ -133,6 +138,33 @@ type TextAreaOptions struct {
 	// buffer and every offset, and the cursor steps over it in one
 	// move. Can be changed between frames.
 	TabWidth int
+}
+
+// TextAreaEdit replaces the runes [Start, End) of a mounted
+// TextArea's content with Text and moves the cursor to Cursor — how an
+// application changes a field it doesn't own the state of (TextArea is
+// uncontrolled after mount: see its doc comment), e.g. for its own
+// cut and paste commands, or to show a change that arrived from
+// elsewhere.
+//
+// It's applied when the field is reconciled with a Seq it hasn't seen
+// — 0 means no edit — so the application sets a new Seq for each edit
+// and may leave the last one in place afterwards. A field mounting
+// with an Edit already set takes Value as already including it and
+// doesn't apply it. Start, End and Cursor are rune offsets, clamped to
+// the content (Start and End in either order).
+//
+// A content change is one undo step, exactly like a keystroke's, so
+// Ctrl+Z undoes it and earlier undo history is kept. An edit that
+// replaces nothing with nothing only moves the cursor, with no undo
+// step. Either way the selection is dropped, and OnChange,
+// OnCursorChange and OnSelectionChange are called for whatever
+// actually changed, as for a keystroke.
+type TextAreaEdit struct {
+	Seq        int
+	Start, End int
+	Text       string
+	Cursor     int
 }
 
 // TextArea is a multi-line, focusable, bordered (optionally frameless
@@ -180,6 +212,13 @@ type textAreaWidget struct {
 	// dragging is true between a MouseLeft press and its matching
 	// release — see handleMouse.
 	dragging bool
+
+	// editSeq is the Seq of the last TextAreaEdit applied (or present
+	// at mount), and pending holds the callbacks' Msgs for the last
+	// one applied: Reconcile can't return a Cmd, so they're reported
+	// through tui.PendingMsgSource, one per TakePendingMsg call.
+	editSeq int
+	pending []tui.Msg
 }
 
 func (w *textAreaWidget) Reconcile(props any) bool {
@@ -190,8 +229,66 @@ func (w *textAreaWidget) Reconcile(props any) bool {
 		if w.opts.InitialCursor != nil {
 			w.cursor = clampCursor(*w.opts.InitialCursor, len(w.buf))
 		}
+		w.editSeq = w.opts.Edit.Seq
+	}
+	if e := w.opts.Edit; e.Seq != 0 && e.Seq != w.editSeq {
+		w.editSeq = e.Seq
+		w.applyEdit(e)
 	}
 	return true
+}
+
+// applyEdit applies a TextAreaEdit (see its doc comment) and queues
+// the callbacks' Msgs for whatever it changed.
+func (w *textAreaWidget) applyEdit(e TextAreaEdit) {
+	prevCursor := w.cursor
+	prevSelStart, prevSelEnd, prevHasSel := w.selectionRange()
+
+	start := clampCursor(e.Start, len(w.buf))
+	end := clampCursor(e.End, len(w.buf))
+	if start > end {
+		start, end = end, start
+	}
+	changed := start < end || e.Text != ""
+	if changed {
+		w.pushUndo()
+		text := []rune(e.Text)
+		buf := make([]rune, 0, len(w.buf)-(end-start)+len(text))
+		buf = append(buf, w.buf[:start]...)
+		buf = append(buf, text...)
+		w.buf = append(buf, w.buf[end:]...)
+	}
+	w.clearSelection()
+	w.cursor = clampCursor(e.Cursor, len(w.buf))
+
+	if changed && w.opts.OnChange != nil {
+		w.queue(w.opts.OnChange(string(w.buf)))
+	}
+	if w.cursor != prevCursor && w.opts.OnCursorChange != nil {
+		w.queue(w.opts.OnCursorChange(w.cursor))
+	}
+	if w.opts.OnSelectionChange != nil {
+		if selStart, selEnd, hasSel := w.selectionRange(); selStart != prevSelStart || selEnd != prevSelEnd || hasSel != prevHasSel {
+			w.queue(w.opts.OnSelectionChange(selStart, selEnd, hasSel))
+		}
+	}
+}
+
+func (w *textAreaWidget) queue(msg tui.Msg) {
+	if msg != nil {
+		w.pending = append(w.pending, msg)
+	}
+}
+
+// TakePendingMsg reports the callbacks' Msgs for an applied
+// TextAreaEdit, one per call — see tui.PendingMsgSource.
+func (w *textAreaWidget) TakePendingMsg() tui.Msg {
+	if len(w.pending) == 0 {
+		return nil
+	}
+	msg := w.pending[0]
+	w.pending = w.pending[1:]
+	return msg
 }
 
 // textLine is one line's [start,end) rune range within an editBuffer's

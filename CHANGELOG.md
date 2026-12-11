@@ -11,6 +11,8 @@ release notes, list their commits.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-11
+
 ### Added
 
 - `tui.BaseColorer`, an optional Model interface: a Model that returns
@@ -492,7 +494,8 @@ No breaking API changes.
 
 - The first tagged snapshot: the application model, layout, styling, input decoding, the widget catalog, the pty subsystem and the terminal emulator.
 
-[Unreleased]: https://github.com/sandgorgon/tui/compare/v0.19.1...develop
+[Unreleased]: https://github.com/sandgorgon/tui/compare/v0.20.0...develop
+[0.20.0]: https://github.com/sandgorgon/tui/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/sandgorgon/tui/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/sandgorgon/tui/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/sandgorgon/tui/compare/v0.17.0...v0.18.0

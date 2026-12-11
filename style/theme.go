@@ -119,6 +119,29 @@ func DefaultLight() Theme {
 }
 
 // Default returns DefaultDark or DefaultLight according to appearance.
+// Opaque returns t with explicit Foreground and Background colors for
+// its Appearance, if it doesn't already have them, so the theme no
+// longer leaves plain text and the background to the terminal's own
+// colors: a near-black background and light text for Dark, a near-white
+// background and dark text for Light, both chosen to keep every role's
+// contrast. Pair it with tui.BaseColorer, returning these two, for the
+// whole screen to use them. Other roles are unchanged.
+func (t Theme) Opaque() Theme {
+	if t.Foreground.Kind == cell.ColorKindDefault {
+		t.Foreground = cell.RGBColor(220, 223, 228)
+		if t.Appearance == Light {
+			t.Foreground = cell.RGBColor(40, 42, 46)
+		}
+	}
+	if t.Background.Kind == cell.ColorKindDefault {
+		t.Background = cell.RGBColor(30, 33, 39)
+		if t.Appearance == Light {
+			t.Background = cell.RGBColor(250, 250, 250)
+		}
+	}
+	return t
+}
+
 func Default(appearance Appearance) Theme {
 	if appearance == Light {
 		return DefaultLight()

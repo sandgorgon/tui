@@ -1,6 +1,9 @@
 package tui
 
-import "github.com/sandgorgon/tui/input"
+import (
+	"github.com/sandgorgon/tui/cell"
+	"github.com/sandgorgon/tui/input"
+)
 
 // Msg is anything fed into Model.Update: a decoded input.Event, the
 // result of a Cmd, or an application-defined type. There's no
@@ -165,6 +168,23 @@ func SetTitle(title string) Cmd {
 // first write and restored when Run returns.
 type WindowTitler interface {
 	WindowTitle() string
+}
+
+// BaseColorer is an optional interface for a Model that owns its whole
+// color scheme instead of leaving the base text and background colors
+// to the terminal. After each frame is painted, every cell whose
+// foreground or background is the terminal default (the zero
+// cell.Color, which is also what blank, unpainted cells have) gets
+// BaseColors' fg or bg instead — so the screen is filled with bg, and a
+// style that sets only some colors (a highlight's Fg, a panel's Bg) is
+// completed from the base rather than mixed with whatever colors the
+// terminal happens to use. Without it, a Model that paints its own
+// backgrounds can put the terminal's default text on a background it
+// never meant that text for: dark text on a dark panel in a light
+// terminal. Return the zero Color for either to leave that one to the
+// terminal; style.Theme.Opaque gives a theme explicit ones.
+type BaseColorer interface {
+	BaseColors() (fg, bg cell.Color)
 }
 
 // ReleaseMsg is delivered to Model.Update when the focused

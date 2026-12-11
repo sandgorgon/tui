@@ -82,6 +82,7 @@ A Model may implement:
 | `FocusAware` | Learn the key of the focused widget, just before `View`. |
 | `FocusRequester` | Move focus as part of the same update, before any input that is already waiting is delivered. |
 | `WindowTitler` | Keep the window title in step with your state. |
+| `BaseColorer` | Own the base text and background colors: every cell left in the terminal's default color gets them (see [Styling](#styling)). |
 
 A custom widget (a `tui.Widget`: `Reconcile`, `Paint`, `HandleEvent`,
 and focus methods) may implement `RawKeyClaimer`, `FocusScope`,
@@ -171,6 +172,23 @@ style.DetectAppearance(os.Getenv))` picks the light or dark theme from
 the environment. Themes leave plain text in the terminal's own colors
 and color only roles: `Primary`, `Secondary`, `Accent`, `Muted`,
 `Border` and more. Widgets take a `Theme` in their options.
+
+To own every color instead, so the app looks the same in any terminal
+and never puts the terminal's text color on a background of its own
+(dark text on a dark panel, in a light terminal), use
+`theme.Opaque()`, which gives the theme explicit `Foreground` and
+`Background` colors for its appearance, and have the Model implement
+`tui.BaseColorer`:
+
+```go
+func (m *model) BaseColors() (fg, bg cell.Color) {
+	return m.theme.Foreground, m.theme.Background
+}
+```
+
+After each frame, every cell whose foreground or background is still
+the terminal default (including blank space) gets these, so a style
+that sets only a foreground, say, gets the theme's background.
 
 ## Embedding a terminal
 

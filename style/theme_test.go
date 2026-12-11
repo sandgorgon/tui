@@ -321,3 +321,38 @@ func TestThemeStyleHelpersUseExpectedRoles(t *testing.T) {
 		t.Error("FocusStyle() should be bold to stand out from BorderStyle()")
 	}
 }
+
+// TestOpaqueThemesMeetContrastMinimums holds an Opaque theme's roles to
+// the same floors as TestDefaultThemesMeetContrastMinimums, against the
+// theme's own explicit Background, and its Foreground to the 4.5:1 AA
+// body-text minimum.
+func TestOpaqueThemesMeetContrastMinimums(t *testing.T) {
+	for _, th := range []Theme{DefaultDark().Opaque(), DefaultLight().Opaque()} {
+		bg := th.Background
+		if bg.Kind != cell.ColorKindRGB || th.Foreground.Kind != cell.ColorKindRGB {
+			t.Fatalf("%v: Opaque should set RGB Foreground and Background, got %v, %v", th.Appearance, th.Foreground, bg)
+		}
+		check := func(name string, c cell.Color, min float64) {
+			t.Helper()
+			if got := wcagContrast(c.R, c.G, c.B, bg.R, bg.G, bg.B); got < min {
+				t.Errorf("%v opaque theme's %s = %v, contrast against its Background = %.2f, want >= %.1f", th.Appearance, name, c, got, min)
+			}
+		}
+		check("Foreground", th.Foreground, 4.5)
+		check("Primary", th.Primary, 4.0)
+		check("Secondary", th.Secondary, 4.0)
+		check("Accent", th.Accent, 4.0)
+		check("Muted", th.Muted, 4.0)
+		check("Border", th.Border, 3.0)
+		check("Success", th.Success, 4.0)
+		check("Warning", th.Warning, 4.0)
+		check("Error", th.Error, 4.0)
+		check("Info", th.Info, 4.0)
+	}
+	// Explicit colors are kept.
+	th := DefaultDark()
+	th.Background = cell.RGBColor(1, 2, 3)
+	if got := th.Opaque().Background; got != cell.RGBColor(1, 2, 3) {
+		t.Errorf("Opaque replaced an explicit Background: %v", got)
+	}
+}

@@ -339,6 +339,8 @@ From here:
   live `Terminal` pane, `Modal`/`CommandPalette`, and mouse support in
   one app — the best place to see real constructor signatures and
   `Options` structs in context.
+- [`REFERENCE.md`](REFERENCE.md) has every widget and the keys it
+  handles, the focus rules, and testing an app without a terminal.
 - `DESIGN.md` is the reference for *why* things are shaped this way,
   the full widget catalog, and the PTY/VT emulator internals if you're
   using `widget.Terminal` or package `vt`/`pty` directly.

@@ -177,6 +177,35 @@ func (a *App) render() {
 			overlay.PaintOverlay(cell.NewPainter(a.buf))
 		}
 	}
+	a.applyBaseColors()
+}
+
+// applyBaseColors completes every cell's default colors from the
+// Model's BaseColors, if it has them (see BaseColorer).
+func (a *App) applyBaseColors() {
+	bc, ok := a.model.(BaseColorer)
+	if !ok {
+		return
+	}
+	fg, bg := bc.BaseColors()
+	if fg.Kind == cell.ColorKindDefault && bg.Kind == cell.ColorKindDefault {
+		return
+	}
+	for y := 0; y < a.buf.Height; y++ {
+		for x := 0; x < a.buf.Width; x++ {
+			c := a.buf.At(x, y)
+			changed := false
+			if c.Style.Fg.Kind == cell.ColorKindDefault && fg.Kind != cell.ColorKindDefault {
+				c.Style.Fg, changed = fg, true
+			}
+			if c.Style.Bg.Kind == cell.ColorKindDefault && bg.Kind != cell.ColorKindDefault {
+				c.Style.Bg, changed = bg, true
+			}
+			if changed {
+				a.buf.Set(x, y, c)
+			}
+		}
+	}
 }
 
 // HandleInput routes one decoded input.Event. Tab/Shift-Tab normally

@@ -11,6 +11,19 @@ release notes, list their commits.
 
 ## [Unreleased]
 
+### Added
+
+- `tui.BaseColorer`, an optional Model interface: a Model that returns
+  base foreground and background colors owns its whole color scheme.
+  After each frame, every cell left in the terminal's default color,
+  blank space included, gets them. A style that sets only some colors
+  is completed from the base instead of mixed with the terminal's own,
+  which could put the terminal's text color on an app's own background
+  (dark text on a dark panel in a light terminal).
+- `style.Theme.Opaque()`, a theme with explicit `Foreground` and
+  `Background` colors for its appearance, every role keeping its
+  contrast against them (tested, as for the default themes).
+
 ## [0.19.1] - 2026-12-11
 
 ### Added
